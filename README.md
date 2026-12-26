@@ -1,5 +1,5 @@
 # libdav2d
-This filter decodes AV2 video elementary streams (low-overhead bitstream format, .obu) using dav2d.
+This filter decodes AV2 (Alliance for Open Media) video using dav2d: the tracks of MP4 files, which isobmff reads, and elementary streams in the low-overhead bitstream format (.obu), which it reads itself.
 
 ## Requirements
 
