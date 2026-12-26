@@ -1,17 +1,25 @@
 {
     "name": "libdav2d",
+    "version": "1.0.0",
     "description": "AV2 video decoder",
     "filters": [
         "av2dec"
     ],
-    "help": "This filter decodes AV2 (H.267-era AOM codec) video elementary streams in the low-overhead bitstream format (.obu) using dav2d. GPAC knows no codec ID for AV2 and no demuxer produces an AV2 pid, so this filter reads the elementary stream directly.",
+    "help": "This filter decodes AV2 (Alliance for Open Media) video elementary streams in the low-overhead bitstream format (.obu) using dav2d. GPAC knows no codec ID for AV2 and no demuxer produces an AV2 pid, so this filter reads the elementary stream directly.",
     "support": [
         "video"
     ],
-    "sources": "https://bevara.ddns.net/sources/libdav2d.accessor",
+    "sources": "https://codeload.github.com/Bevara/libdav2d/zip/refs/heads/main",
+    "projects": [
+        "gpac",
+        "dav2d"
+    ],
     "filter_source": {
         "av2dec": "dec_av2.c"
     },
+    "Format": [
+        "AV2"
+    ],
     "using": [
         "mm_solver_1.0.1",
         "mm_solver_1.0.2",
@@ -21,7 +29,9 @@
         "mm_solver_1.0.6",
         "mm_solver_1.0.7",
         "mm_solver_1.0.8",
-        "mm_solver_1.0.9"
+        "mm_solver_1.0.9",
+        "mm_solver_1.0.17",
+        "mm_solver_1.0.18"
     ],
     "runtime": {
         "av2dec": {
@@ -42,7 +52,7 @@
     },
     "patents": {
         "status": "under-review",
-        "note": "AV2 is not finalised",
-        "checked": "2026-10-16"
+        "note": "AV2 (final specification, May 2026): royalty-free by AOMedia; other patent claims not reviewed",
+        "checked": "2026-12-26"
     }
 }

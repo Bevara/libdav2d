@@ -118,6 +118,9 @@ typedef struct Dav2dPicAllocator {
      * allocated memory area should also be padded by DAV2D_PICTURE_ALIGNMENT
      * bytes.
      * data[1] and data[2] must share the same stride[1].
+     * Pictures with identical parameters must be allocated with identical
+     * strides, since film grain is applied from one picture to another
+     * using the same strides.
      *
      * This function will be called on the main thread (the thread which calls
      * dav2d_get_picture()).

@@ -39,6 +39,7 @@ extern "C" {
 #define DAV2D_MAX_CDEF_STRENGTHS 8
 #define DAV2D_MAX_MFH_NUM 16
 #define DAV2D_MAX_OPERATING_POINTS 64
+#define DAV2D_MAX_SEQ_NUM 16
 #define DAV2D_MAX_TILE_COLS 64
 #define DAV2D_MAX_TILE_ROWS 64
 #define DAV2D_MAX_SEGMENTS 16
@@ -73,6 +74,66 @@ enum Dav2dObuType {
     DAV2D_OBU_FGM              = 23,
     DAV2D_OBU_CONTENT_INTERP   = 24,
     DAV2D_OBU_PADDING          = 25,
+};
+
+enum Dav2dProfile {
+    DAV2D_PROFILE_MAIN_420_10_IP0 = 0,
+    DAV2D_PROFILE_MAIN_420_10_IP1 = 1,
+    DAV2D_PROFILE_MAIN_420_10_IP2 = 2,
+    DAV2D_PROFILE_MAIN_422_10_IP1 = 3,
+    DAV2D_PROFILE_MAIN_444_10_IP1 = 4,
+    DAV2D_PROFILE_CONFIGURABLE    = 31,
+};
+
+enum Dav2dLevel {
+    DAV2D_LEVEL_2_0 = 0,
+    DAV2D_LEVEL_2_1 = 1,
+    DAV2D_LEVEL_3_0 = 2,
+    DAV2D_LEVEL_3_1 = 3,
+    DAV2D_LEVEL_4_0 = 4,
+    DAV2D_LEVEL_4_1 = 5,
+    DAV2D_LEVEL_5_0 = 6,
+    DAV2D_LEVEL_5_1 = 7,
+    DAV2D_LEVEL_5_2 = 8,
+    DAV2D_LEVEL_5_3 = 9,
+    DAV2D_LEVEL_6_0 = 10,
+    DAV2D_LEVEL_6_1 = 11,
+    DAV2D_LEVEL_6_2 = 12,
+    DAV2D_LEVEL_6_3 = 13,
+    DAV2D_LEVEL_7_0 = 14,
+    DAV2D_LEVEL_7_1 = 15,
+    DAV2D_LEVEL_7_2 = 16,
+    DAV2D_LEVEL_7_3 = 17,
+    DAV2D_LEVEL_8_0 = 18,
+    DAV2D_LEVEL_8_1 = 19,
+    DAV2D_LEVEL_8_2 = 20,
+    DAV2D_LEVEL_8_3 = 21,
+    DAV2D_LEVEL_MAX = 31, ///< no level constraints
+};
+
+enum Dav2dOpflRefine {
+    DAV2D_OPFL_REFINE_NONE = 0,       ///< disabled
+    DAV2D_OPFL_REFINE_SWITCHABLE = 1, ///< switchable per block
+    DAV2D_OPFL_REFINE_ALL = 2,        ///< applied to all compound blocks
+    DAV2D_OPFL_REFINE_AUTO = 3,       ///< signaled per frame (sequence header only)
+};
+
+enum Dav2dTipMode {
+    DAV2D_TIP_DISABLED = 0,
+    DAV2D_TIP_REF_AND_OUTPUT = 1, ///< TIP blocks and TIP output frames
+    DAV2D_TIP_REF_ONLY = 2,       ///< TIP blocks only (disable_tip_output)
+};
+
+enum Dav2dTipFrameMode {
+    DAV2D_TIP_FRAME_DISABLED = 0,
+    DAV2D_TIP_FRAME_AS_REF = 1,    ///< TIP frame used as a reference
+    DAV2D_TIP_FRAME_AS_OUTPUT = 2, ///< TIP frame is the output (TIP OBU)
+};
+
+enum Dav2dSuperblockSize {
+    DAV2D_SB_SIZE_64 = 0,
+    DAV2D_SB_SIZE_128 = 1,
+    DAV2D_SB_SIZE_256 = 2,
 };
 
 enum Dav2dTxfmMode {
@@ -141,12 +202,12 @@ enum Dav2dFrameType {
 
 enum Dav2dColorDescription {
     DAV2D_COLOR_DESC_EXPLICIT = 0,   // Explicitly signaled
-    DAV2D_COLOR_DESC_BT709SDR = 1,   // CP=1, TC=1, MC=5
+    DAV2D_COLOR_DESC_BT709SDR = 1,   // CP=1, TC=1, MC=1
     DAV2D_COLOR_DESC_BT2100PQ = 2,   // CP=9, TC=16, MC=9
-    DAV2D_COLOR_DESC_BT2100HLG = 3,  // CP=9, TC=14, MC=9
+    DAV2D_COLOR_DESC_BT2100HLG = 3,  // CP=9, TC=18, MC=9
     DAV2D_COLOR_DESC_SRGB = 4,       // CP=1, TC=13, MC=0
     DAV2D_COLOR_DESC_SRGBSYCC = 5,   // CP=1, TC=13, MC=5
-    DAV2D_COLOR_DESC_RESERVED = 255,
+    DAV2D_COLOR_DESC_RESERVED = 127,
 };
 
 enum Dav2dColorPrimaries {
@@ -215,7 +276,6 @@ enum Dav2dChromaSamplePosition {
     DAV2D_CHR_BOTTOMLEFT = 4,
     DAV2D_CHR_BOTTOM = 5,
     DAV2D_CHR_UNKNOWN = 6,
-    DAV2D_CHR_RESERVED = 255,
 };
 
 enum Dav2dAspectRatio {
@@ -309,14 +369,9 @@ typedef struct Dav2dTileInfo {
 
 typedef struct Dav2dSequenceHeader {
     uint8_t id;
-    /**
-     * Stream profile, 0 for 8-10 bits/component 4:2:0 or monochrome;
-     * 1 for 8-10 bits/component 4:4:4; 2 for 4:2:2 at any bits/component,
-     * or 12 bits/component at any chroma subsampling.
-     */
-    uint8_t profile;
+    uint8_t /*enum Dav2dProfile*/ profile;
     uint8_t reduced_still_picture_header;
-    uint8_t level;
+    uint8_t /*enum Dav2dLevel*/ level;
     uint8_t tier;
 
     uint8_t /*enum Dav2dPixelLayout*/ layout; ///< format of the picture
@@ -333,7 +388,7 @@ typedef struct Dav2dSequenceHeader {
 
     uint8_t lcr_id;
     uint8_t still_picture;
-    uint8_t max_tlayer_id, max_mlayer_id, monotonic;
+    uint8_t max_tlayer_id, max_mlayer_id, max_mlayer_cnt, monotonic;
     /**
      * Maximum dimensions for this stream. In non-scalable streams, these
      * are often the actual dimensions of the stream, although that is not
@@ -355,10 +410,16 @@ typedef struct Dav2dSequenceHeader {
     uint32_t max_encoder_buffer_delay;
     uint8_t max_low_delay_mode;
 
-    uint8_t tlayer_dependency_present, mlayer_dependency_present;
-    uint8_t tlayer_dependencies[8], mlayer_dependencies[8];
+    uint8_t mlayer_dependency_present, tlayer_dependency_present;
+    uint8_t multi_tlayer_dependency_map_present;
+    /**
+     * Layer dependencies: bit n of [l] is set if layer l can reference
+     * layer n (n <= l). The temporal layer dependencies are per mlayer.
+     */
+    uint8_t mlayer_dependencies[8 /* mlayer */];
+    uint8_t tlayer_dependencies[8 /* mlayer */][4 /* tlayer */];
 
-    uint8_t sb128; // 2: 256x256, 1: 128x128, 0: 64x64
+    uint8_t /*enum Dav2dSuperblockSize*/ sbsz;
 
     // partition flags
     uint8_t sdp, ext_sdp;
@@ -384,18 +445,21 @@ typedef struct Dav2dSequenceHeader {
     uint8_t reduced_ref_frame_mvs_mode;
     uint8_t order_hint_n_bits;
 
-    uint8_t refmv_bank, drl_reorder;
+    uint8_t refmv_bank;
+    uint8_t /*enum Dav2dAdaptiveBoolean*/ drl_reorder;
     uint8_t explicit_ref_frame_map;
     uint8_t ref_frames, ref_frames_log2, number_of_bits_for_lt_frame_id;
     uint8_t def_max_drl_bits, allow_frame_max_drl_bits;
     uint8_t def_max_bvp_drl_bits, allow_max_bvp_drl_bits;
     uint8_t num_same_ref_comp;
 
-    uint8_t tip, tip_hole_fill;
+    uint8_t /*enum Dav2dTipMode*/ tip;
+    uint8_t tip_hole_fill;
     uint8_t mv_traj, bawp, cwp, imp_msk_bld;
     uint8_t db_sub_pu, tip_explicit_qp;
 
-    uint8_t opfl_refine, refine_mv, tip_refine_mv;
+    uint8_t /*enum Dav2dOpflRefine*/ opfl_refine;
+    uint8_t refine_mv, tip_refine_mv;
     uint8_t bru, adaptive_mvd, mvd_sign_derive, flex_mvres;
     uint8_t global_motion, short_refresh_frame_flags;
 
@@ -462,13 +526,16 @@ typedef struct Dav2dFrameHeader {
     uint8_t multi_frame_hdr_id;
     enum Dav2dFrameType frame_type; ///< type of the picture
     int width, height;
-    uint8_t frame_offset; ///< frame number
+    int frame_offset;
+    uint16_t coded_frame_offset; ///< frame number
     uint8_t tlayer_id, mlayer_id, xlayer_id;
 
     uint8_t show_existing_frame;
     int8_t existing_frame_idx;
     int8_t ltr_id;
-    uint32_t frame_presentation_delay;
+    uint8_t n_ltr_refs; ///< number of long-term key frames kept by a RAS frame
+    uint8_t ltr_refs[DAV2D_REFS_PER_FRAME]; ///< their long-term frame IDs
+    uint8_t restricted_prediction_switch;
     uint8_t show_immediate;
     uint8_t show_implicit;
     uint8_t no_cross_frame_context;
@@ -488,9 +555,9 @@ typedef struct Dav2dFrameHeader {
     uint8_t motion_modes;
     uint8_t use_ref_frame_mvs;
     uint8_t tmvp_sample_step;
-    uint8_t opfl_refine_type;
+    uint8_t /*enum Dav2dOpflRefine*/ opfl_refine_type;
     struct {
-        uint8_t frame_mode;
+        uint8_t /*enum Dav2dTipFrameMode*/ frame_mode;
         uint8_t hole_fill;
         uint8_t global_wtd_idx;
         uint8_t apply_filter;
@@ -500,7 +567,8 @@ typedef struct Dav2dFrameHeader {
         uint8_t subpel_filter;
         int8_t ref[2];
     } tip;
-    uint8_t sb128; // not literally coded, but derived from seqhdr/frame_type
+    // not literally coded, but derived from seqhdr/frame_type
+    uint8_t /*enum Dav2dSuperblockSize*/ sbsz;
     struct {
         Dav2dTileInfo t;
         uint8_t n_bytes;
@@ -519,7 +587,8 @@ typedef struct Dav2dFrameHeader {
         Dav2dSegmentationDataSet d;
         uint8_t preskip;
         int8_t last_active_segid;
-        uint8_t lossless[DAV2D_MAX_SEGMENTS], qidx[DAV2D_MAX_SEGMENTS];
+        uint8_t lossless[DAV2D_MAX_SEGMENTS];
+        uint16_t qidx[DAV2D_MAX_SEGMENTS];
     } segmentation;
     struct {
         struct {
@@ -566,7 +635,7 @@ typedef struct Dav2dFrameHeader {
             uint8_t reuse, sb_reuse, refidx;
             uint8_t bo_only, scale_idx, quant_idx;
             uint8_t ext_filter_support, edge_clf, max_band_log2;
-            uint8_t filter_off[64 /* nibbles. if bo_only { [band:128] } else { [d0:4][d1:4][band:8] } */];
+            uint8_t filter_off[64 /* nibbles. if bo_only { [band:64] } else { [d0:4][d1:4][band:8] } */];
         } p[3];
         uint8_t b64size;
     } ccso;
@@ -602,6 +671,7 @@ typedef struct Dav2dMultiFrameHeader {
         uint8_t allow_change;
         uint8_t ext;
         uint8_t present;
+        Dav2dSegmentationDataSet d;
     } segmentation;
 
     uint8_t seq_hdr_id;

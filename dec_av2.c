@@ -20,6 +20,7 @@
 #include <gpac/filters.h>
 #include <gpac/constants.h>
 #include <string.h>
+#include <pthread.h>
 
 #include <dav2d/dav2d.h>
 
@@ -29,18 +30,25 @@ and the symbol is exported by neither solver - and a side module with an
 unresolved import does not instantiate at all, so the filter would simply never
 register. Defined here rather than added to the solver export list, which would
 mean rebuilding the solver for a call that never runs.*/
-int pthread_attr_setstacksize(void *attr, size_t stacksize)
+int pthread_attr_setstacksize(pthread_attr_t *attr, size_t stacksize)
 {
 	(void)attr;
 	(void)stacksize;
 	return 0;
 }
 
-/*no timing in a raw OBU stream. 25 fps is what dav2d's own CLI assumes when it
-writes y4m from a section-5 file, and the page has no way to pass a filter
-option (so this default is the only value this filter can ever be used at).*/
-#define AV2DEC_FPS			25
-#define AV2DEC_TIMESCALE	1000
+/*also missing from the solvers. Nothing can hold the lock in a side module,
+which has a single thread, so taking it always succeeds.*/
+int pthread_mutex_trylock(pthread_mutex_t *mutex)
+{
+	return pthread_mutex_lock(mutex);
+}
+
+/*a raw OBU stream carries no timestamp, but its content interpretation OBU may
+give the frame rate. Without it, 25 fps is what dav2d's own CLI assumes when it
+writes y4m from a section-5 file, and the page has no way to pass another value
+as a filter option.*/
+#define AV2DEC_DEFAULT_FPS	25
 
 typedef struct
 {
@@ -49,6 +57,8 @@ typedef struct
 	Dav2dContext *decoder;
 
 	u32 width, height, pix_fmt;
+	/*the frame rate is timescale / frame_dur*/
+	u32 timescale, frame_dur;
 	u64 next_cts;
 	Bool is_playing;
 } GF_AV2DecCtx;
@@ -142,6 +152,8 @@ static GF_Err av2dec_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool is
 		return GF_NOT_SUPPORTED;
 
 	ctx->ipid = pid;
+	/*the whole file in one packet: process() reads it at once*/
+	gf_filter_pid_set_framing_mode(pid, GF_TRUE);
 	/*the output pid is declared from process(), see the note at the top*/
 	return GF_OK;
 }
@@ -162,6 +174,28 @@ static Bool av2dec_process_event(GF_Filter *filter, const GF_FilterEvent *evt)
 	}
 }
 
+/*reads the frame rate of the stream, once, on its first picture: the timescale
+of the output pid cannot change afterwards*/
+static void av2dec_read_timing(GF_AV2DecCtx *ctx, const Dav2dPicture *pic)
+{
+	const Dav2dContentInterpretation *ci = pic->ci;
+
+	ctx->timescale = AV2DEC_DEFAULT_FPS;
+	ctx->frame_dur = 1;
+	if (ci && ci->timing_info_present && ci->timing.time_scale && ci->timing.num_units_in_display_tick)
+	{
+		u64 dur = ci->timing.num_units_in_display_tick;
+		if (ci->timing.equal_elemental_interval && ci->timing.num_ticks_per_elemental_duration)
+			dur *= ci->timing.num_ticks_per_elemental_duration;
+		/*anything outside 1 to 240 fps is taken as a wrong header*/
+		if ((dur <= ci->timing.time_scale) && (dur * 240 >= ci->timing.time_scale))
+		{
+			ctx->timescale = ci->timing.time_scale;
+			ctx->frame_dur = (u32)dur;
+		}
+	}
+}
+
 /*declares the output pid with the real geometry, or updates it if the sequence
 changes mid-stream*/
 static GF_Err av2dec_declare_output(GF_AV2DecCtx *ctx, GF_Filter *filter, const Dav2dPicture *pic)
@@ -178,13 +212,14 @@ static GF_Err av2dec_declare_output(GF_AV2DecCtx *ctx, GF_Filter *filter, const 
 
 	if (!ctx->opid)
 	{
+		av2dec_read_timing(ctx, pic);
 		ctx->opid = gf_filter_pid_new(filter);
 		if (!ctx->opid) return GF_OUT_OF_MEM;
 		gf_filter_pid_copy_properties(ctx->opid, ctx->ipid);
 		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_STREAM_TYPE, &PROP_UINT(GF_STREAM_VISUAL));
 		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_CODECID, &PROP_UINT(GF_CODECID_RAW));
-		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_TIMESCALE, &PROP_UINT(AV2DEC_TIMESCALE));
-		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_FPS, &PROP_FRAC_INT(AV2DEC_FPS, 1));
+		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_TIMESCALE, &PROP_UINT(ctx->timescale));
+		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_FPS, &PROP_FRAC_INT(ctx->timescale, ctx->frame_dur));
 	}
 
 	if ((ctx->width != (u32)pic->p.w) || (ctx->height != (u32)pic->p.h) || (ctx->pix_fmt != pix_fmt))
@@ -239,11 +274,11 @@ static void av2dec_send_picture(GF_AV2DecCtx *ctx, const Dav2dPicture *pic)
 	}
 
 	gf_filter_pck_set_cts(dst_pck, ctx->next_cts);
-	gf_filter_pck_set_duration(dst_pck, AV2DEC_TIMESCALE / AV2DEC_FPS);
+	gf_filter_pck_set_duration(dst_pck, ctx->frame_dur);
 	gf_filter_pck_set_sap(dst_pck, GF_FILTER_SAP_1);
 	gf_filter_pck_send(dst_pck);
 
-	ctx->next_cts += AV2DEC_TIMESCALE / AV2DEC_FPS;
+	ctx->next_cts += ctx->frame_dur;
 }
 
 /*drains every picture dav2d is holding. DAV2D_ERR(EAGAIN) means "no picture
