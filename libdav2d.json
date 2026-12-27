@@ -1,6 +1,6 @@
 {
     "name": "libdav2d",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "AV2 video decoder",
     "filters": [
         "av2dec"
@@ -31,7 +31,8 @@
         "mm_solver_1.0.8",
         "mm_solver_1.0.9",
         "mm_solver_1.0.17",
-        "mm_solver_1.0.18"
+        "mm_solver_1.0.18",
+        "mm_solver_1.0.19"
     ],
     "runtime": {
         "av2dec": {
